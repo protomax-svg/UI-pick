@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UI Pick</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #16161c; color: #ececf1; font: 15px/1.5 system-ui, sans-serif; }
+  .card { max-width: 460px; padding: 32px; background: #1e1e26; border: 1px solid rgba(255,255,255,.08); border-radius: 16px; }
+  h1 { margin: 0 0 8px; font-size: 22px; }
+  p { color: #b9b9c6; margin: 0 0 18px; }
+  button { border: 0; padding: 11px 18px; border-radius: 10px; background: #8b6cff; color: #fff; font: 600 15px system-ui, sans-serif; cursor: pointer; }
+  button:hover { background: #9d82ff; }
+  .ok { color: #7be0a4; font-weight: 600; }
+  kbd { background: rgba(255,255,255,.1); border-radius: 4px; padding: 1px 6px; font: 13px ui-monospace, monospace; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>UI Pick</h1>
+    <p id="text">To mark elements on pages, the extension needs access to sites. It is used only for the overlay and for screenshots of marked elements.</p>
+    <button id="grant">Allow access to sites</button>
+    <p id="done" class="ok" hidden>Done. Open your site and press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>.</p>
+  </div>
+  <script src="welcome.js"></script>
+</body>
+</html>
