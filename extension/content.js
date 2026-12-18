@@ -403,6 +403,28 @@
   .toast pre { margin: 4px 0 0; font: 11px ui-monospace, monospace; white-space: pre-wrap; max-height: 120px; overflow: auto; }
   .spin { width: 14px; height: 14px; border: 2px solid rgba(0,0,0,.2); border-top-color: #16161c; border-radius: 50%; animation: sp .8s linear infinite; flex: none; }
   @keyframes sp { to { transform: rotate(360deg); } }
+  .mover { position: fixed; pointer-events: auto; border: 2px solid #ff4d8d; border-radius: 4px; background: rgba(255,77,141,.06); cursor: move; touch-action: none; }
+  .mover i { position: absolute; width: 11px; height: 11px; background: #fff; border: 2px solid #ff4d8d; border-radius: 3px; }
+  .mover i[data-h=nw] { left: -7px; top: -7px; cursor: nwse-resize; }
+  .mover i[data-h=n] { left: calc(50% - 6px); top: -7px; cursor: ns-resize; }
+  .mover i[data-h=ne] { right: -7px; top: -7px; cursor: nesw-resize; }
+  .mover i[data-h=e] { right: -7px; top: calc(50% - 6px); cursor: ew-resize; }
+  .mover i[data-h=se] { right: -7px; bottom: -7px; cursor: nwse-resize; }
+  .mover i[data-h=s] { left: calc(50% - 6px); bottom: -7px; cursor: ns-resize; }
+  .mover i[data-h=sw] { left: -7px; bottom: -7px; cursor: nesw-resize; }
+  .mover i[data-h=w] { left: -7px; top: calc(50% - 6px); cursor: ew-resize; }
+  .from { position: fixed; border: 2px dashed rgba(90,90,110,.9); border-radius: 4px; background: repeating-linear-gradient(45deg, rgba(120,120,140,.10) 0 6px, transparent 6px 12px); }
+  .drop { position: fixed; background: #ff4d8d; border-radius: 2px; box-shadow: 0 0 0 1px #fff; }
+  .drop.inside { background: rgba(255,77,141,.07); border: 2px dashed #ff4d8d; box-shadow: none; border-radius: 6px; }
+  .target { position: fixed; border: 2px dashed #ff4d8d; border-radius: 6px; background: rgba(255,77,141,.05); }
+  .mv-bar { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); pointer-events: auto; display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); padding: 6px 6px 6px 12px; background: rgba(22,22,28,.95); border: 1px solid rgba(255,255,255,.1); border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,.45); white-space: nowrap; }
+  .mv-bar .mv-read { font-weight: 600; color: #ff9cbc; overflow: hidden; text-overflow: ellipsis; }
+  .mv-bar .mv-help { color: #9d9daf; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+  .mv-bar .btn { padding: 6px 11px; }
+  .mv-row { margin: 0 12px 8px; padding: 6px 8px 6px 10px; border-radius: 9px; background: rgba(255,77,141,.12); color: #ffc2d4; display: flex; gap: 8px; align-items: center; font-size: 12px; flex: none; }
+  .mv-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lnk { border: 0; background: none; color: #b7a6ff; padding: 0; font-size: 12px; text-decoration: underline; }
+  .item .tag.mv { background: rgba(255,77,141,.18); color: #ffc2d4; }
   [hidden] { display: none !important; }
   `;
 
@@ -412,6 +434,11 @@
   root.innerHTML = `<style>${CSS_TEXT}</style>
   <div class="layer">
     <div class="sels"></div>
+    <div class="from" hidden></div>
+    <div class="target" hidden></div>
+    <div class="drop" hidden></div>
+    <div class="mover" hidden><i data-h="nw"></i><i data-h="n"></i><i data-h="ne"></i><i data-h="e"></i><i data-h="se"></i><i data-h="s"></i><i data-h="sw"></i><i data-h="w"></i></div>
+    <div class="mv-bar" hidden></div>
     <div class="hl" hidden><div class="hl-tag"></div></div>
     <div class="markers"></div>
     <div class="panel" hidden></div>
@@ -442,6 +469,7 @@
     hl: $('.hl'), hlTag: $('.hl-tag'), sels: $('.sels'), markers: $('.markers'), panel: $('.panel'),
     editor: $('.editor'), hint: $('.hint'), toast: $('.toast'), bar: $('.bar'), pick: $('.b-pick'),
     count: $('.count'), send: $('.b-send'), menu: $('.menu'),
+    mover: $('.mover'), moveBar: $('.mv-bar'), from: $('.from'), drop: $('.drop'), target: $('.target'),
   };
 
   // keep keystrokes in our UI from reaching the page's hotkeys
@@ -460,6 +488,7 @@
   }
 
   function deactivate() {
+    if (moving) finishMove(false);
     stopPicking();
     if (editing) closeEditor();
     active = false;
@@ -518,7 +547,7 @@
 
   function positionAll() {
     // hover
-    if (picking && !editing && current && current.isConnected) {
+    if (picking && !editing && !moving && current && current.isConnected) {
       const r = current.getBoundingClientRect();
       placeBox(ui.hl, r);
       ui.hl.hidden = false;
@@ -547,7 +576,16 @@
       m.style.top = Math.max(14, r.top) + 'px';
     }
 
-    ui.hint.hidden = !picking || !!editing || menuOpen || !ui.toast.hidden;
+    // move / resize: live frame, original spot, drop indicator; target box while the editor is open
+    if (moving) positionMover();
+    const em = editing && editing.move && editing.els.length === 1 && editing.els[0].isConnected ? editing.move : null;
+    if (em) {
+      const r = editing.els[0].getBoundingClientRect();
+      placeBox(ui.target, { left: r.left + em.dx, top: r.top + em.dy, width: em.to.w, height: em.to.h });
+      ui.target.hidden = false;
+    } else ui.target.hidden = true;
+
+    ui.hint.hidden = !picking || !!editing || !!moving || menuOpen || !ui.toast.hidden;
     if (editing) placeEditor();
   }
 
@@ -596,7 +634,7 @@
   }
 
   function onMove(e) {
-    if (!picking || editing) return;
+    if (!picking || editing || moving) return;
     if (isOurs(e)) { ui.hl.hidden = true; return; }
     const el = findTarget(deepTarget(e));
     if (el === hoverBase) return;
@@ -608,6 +646,7 @@
   function blockEvent(e) {
     if (!active) return;
     if (isOurs(e)) return;
+    if (moving) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (e.type === 'pointerdown' && editing) commitEditor();
     if (!picking) return;
     e.preventDefault();
@@ -631,8 +670,18 @@
   function onKey(e) {
     const hot = (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey &&
       (e.code === 'KeyX' || /^[x\u0447]$/i.test(e.key || "")); // \u0447 = X key on a Cyrillic layout
-    if (hot) { e.preventDefault(); e.stopPropagation(); togglePick(); return; }
+    if (hot) { e.preventDefault(); e.stopPropagation(); if (moving) finishMove(false); else togglePick(); return; }
     if (!active) return;
+    if (moving) {
+      const step = e.shiftKey ? 10 : 1;
+      const nudge = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+      if (e.key === 'Escape') finishMove(false);
+      else if (e.key === 'Enter') finishMove(true);
+      else if (nudge) { moving.dx += nudge[0]; moving.dy += nudge[1]; applyMove(); }
+      else return;
+      e.preventDefault(); e.stopPropagation();
+      return;
+    }
     const ours = isOurs(e);
     if (editing) {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeEditor(); return; }
@@ -681,8 +730,9 @@
       els, ann,
       presets: new Set(ann ? ann.presets : []),
       note: ann ? ann.note : '',
+      move: ann ? ann.move || null : null,
       tab: 'fit', q: '',
-      startSig: ann ? ann.presets.join(',') + '|' + ann.note : '|',
+      startSig: ann ? sigOf(ann.presets, ann.note, ann.move) : sigOf([], '', null),
     };
     editing.kind = editorKind();
     renderEditor();
@@ -691,6 +741,8 @@
     const s = ui.editor.querySelector('.search');
     s && s.focus({ preventScroll: true });
   }
+
+  const sigOf = (presets, note, move) => [...presets].join(',') + '|' + note + '|' + JSON.stringify(move || null);
 
   function closeEditor() {
     editing = null;
@@ -738,9 +790,11 @@
           <div class="n" title="${esc(t.name)}">${esc(t.name)}</div>
           <div class="s" title="${esc(t.sub)}">${esc(fwLine || t.sub)}</div>
         </div>
+        ${editing.els.length === 1 && editing.els[0] && editing.els[0].isConnected ? '<button class="icon" data-act="move" title="Move / resize on the page">✥</button>' : ''}
         ${editing.els.length === 1 && !editing.ann ? '<button class="icon" data-act="parent" title="Take the parent container">↑</button>' : ''}
         <button class="icon" data-act="close" title="Close (Esc)">✕</button>
       </div>
+      ${editing.move ? `<div class="mv-row"><span title="${esc(moveSummary(editing.move))}">✥ ${esc(moveSummary(editing.move))}</span><button class="lnk" data-act="move">edit</button><button class="lnk" data-act="unmove">remove</button></div>` : ''}
       <input class="search" placeholder="Search patterns: animation, hold, skeleton…" value="${esc(editing.q)}">
       <div class="tabs">${tabs.map(([id, name]) => `<button class="tab ${editing.tab === id && !editing.q ? 'on' : ''}" data-tab="${id}">${esc(name)}${selIn(id) ? '<span class="dot"></span>' : ''}</button>`).join('')}</div>
       <div class="chips"></div>
@@ -764,6 +818,8 @@
     });
     ed.querySelector('.ed-head').addEventListener('click', onEditorAct);
     ed.querySelector('.ed-foot').addEventListener('click', onEditorAct);
+    const mvRow = ed.querySelector('.mv-row');
+    if (mvRow) mvRow.addEventListener('click', onEditorAct);
     updateCount();
   }
 
@@ -825,6 +881,8 @@
     if (act === 'close') closeEditor();
     else if (act === 'save') commitEditor();
     else if (act === 'delete') { removeAnnotation(editing.ann.id); closeEditor(); }
+    else if (act === 'move') startMove();
+    else if (act === 'unmove') { editing.move = null; renderEditor(); }
     else if (act === 'parent') {
       const p = editing.els[0].parentElement;
       if (p && p !== document.body) {
@@ -841,19 +899,23 @@
     const ed = editing;
     const note = ed.note.trim();
     const presets = [...ed.presets];
+    const move = ed.move || null;
     closeEditor();
-    const sig = presets.join(',') + '|' + note;
-    if (sig === ed.startSig) return; // nothing changed
-    if (!presets.length && !note) {
+    if (sigOf(presets, note, move) === ed.startSig) return; // nothing changed
+    if (!presets.length && !note && !move) {
       if (ed.ann) removeAnnotation(ed.ann.id);
       return;
     }
     if (ed.ann) {
+      const moveChanged = JSON.stringify(ed.ann.move || null) !== JSON.stringify(move);
       ed.ann.presets = presets;
       ed.ann.note = note;
+      ed.ann.move = move;
       ed.ann.updatedAt = Date.now();
-      await persist();
       renderAll();
+      const els = resolve(ed.ann);
+      if (moveChanged && els.length) ed.ann.shot = await captureEls(els, move) || ed.ann.shot;
+      await persist();
       return;
     }
     const n = annotations.reduce((m, a) => Math.max(m, a.n), 0) + 1;
@@ -866,13 +928,14 @@
       targets: ed.els.map(describe),
       presets,
       note,
+      move,
       createdAt: Date.now(),
       shot: null,
     };
     refs.set(ann.id, ed.els);
     annotations.push(ann);
     renderAll();
-    ann.shot = await captureEls(ed.els);
+    ann.shot = await captureEls(ed.els, move);
     await persist();
   }
 
@@ -884,19 +947,32 @@
   }
 
   // ───────────────────────── screenshot ─────────────────────────
-  async function captureEls(els) {
+  // With a move, the element is shown in its new place for the shot: dashed box = where it was, solid = where it goes.
+  async function captureEls(els, move) {
     if (HOST.kind !== 'extension') return null;
-    const rect = unionRect(els);
-    if (!rect || rect.bottom < 0 || rect.top > innerHeight) return null;
-    let res = null;
-    for (let i = 0; i < 2 && !(res && res.ok); i++) {
-      if (i) await sleep(600); // Chrome limits captureVisibleTab to ~2 calls per second
-      host.style.visibility = 'hidden';
-      await raf2();
-      res = await HOST.capture();
-      host.style.visibility = '';
+    const el = move && els.length === 1 ? els[0] : null;
+    const saved = el ? el.getAttribute('style') : null;
+    let res = null, toR = null, fromR = null;
+    try {
+      if (el) { applyPreview(el, saved, move.preview, move.from); await raf2(); }
+      toR = unionRect(els);
+      if (!toR) return null;
+      if (el) fromR = { left: toR.left - move.dx, top: toR.top - move.dy, width: move.from.w, height: move.from.h };
+      const all = fromR ? { top: Math.min(toR.top, fromR.top), bottom: Math.max(toR.bottom, fromR.top + fromR.height) } : toR;
+      if (all.bottom < 0 || all.top > innerHeight) return null;
+      for (let i = 0; i < 2 && !(res && res.ok); i++) {
+        if (i) await sleep(600); // Chrome limits captureVisibleTab to ~2 calls per second
+        host.style.visibility = 'hidden';
+        await raf2();
+        await sleep(50); // let the browser repaint without our layer before the capture
+        res = await HOST.capture();
+        host.style.visibility = '';
+      }
+    } finally {
+      if (el) restoreStyle(el, saved);
     }
     if (!res || !res.ok) return null;
+    const rect = fromR ? unionRect2(toR, fromR) : toR;
     try {
       const img = new Image();
       img.src = res.data;
@@ -912,13 +988,209 @@
       const ctx = c.getContext('2d');
       ctx.drawImage(img, x * k, y * k, w * k, h * k, 0, 0, c.width, c.height);
       const s = k * out;
-      ctx.strokeStyle = '#ff2d7a';
+      const box = (r) => ctx.strokeRect((r.left - x - 3) * s, (r.top - y - 3) * s, (r.width + 6) * s, (r.height + 6) * s);
       ctx.lineWidth = Math.max(2, 2 * s);
-      ctx.setLineDash([6 * s, 4 * s]);
-      ctx.strokeRect((rect.left - x - 3) * s, (rect.top - y - 3) * s, (rect.width + 6) * s, (rect.height + 6) * s);
+      if (fromR) {
+        ctx.strokeStyle = '#6b6b80'; ctx.setLineDash([6 * s, 4 * s]); box(fromR);
+        ctx.strokeStyle = '#ff2d7a'; ctx.setLineDash([]); box(toR);
+      } else {
+        ctx.strokeStyle = '#ff2d7a'; ctx.setLineDash([6 * s, 4 * s]); box(rect);
+      }
       return c.toDataURL('image/png');
     } catch { return null; }
   }
+
+  const unionRect2 = (a, b) => {
+    const l = Math.min(a.left, b.left), t = Math.min(a.top, b.top);
+    const r = Math.max(a.left + a.width, b.left + b.width), btm = Math.max(a.top + a.height, b.top + b.height);
+    return { left: l, top: t, right: r, bottom: btm, width: r - l, height: btm - t };
+  };
+
+  // ───────────────────────── move / resize ─────────────────────────
+  // The element is moved for real on the page (CSS translate + size) so you see the result;
+  // its style attribute is restored afterwards. The agent gets the offsets plus where it landed in the DOM.
+  let moving = null;
+
+  const restoreStyle = (el, orig) => (orig === null ? el.removeAttribute('style') : el.setAttribute('style', orig));
+
+  function applyPreview(el, orig, p, base) {
+    restoreStyle(el, orig);
+    const st = el.style;
+    st.setProperty('transition', 'none', 'important');
+    if (p.dx || p.dy) st.setProperty('translate', `${p.dx}px ${p.dy}px`, 'important');
+    if (Math.abs(p.w - base.w) >= 1 || Math.abs(p.h - base.h) >= 1) {
+      for (const [k, v] of [['box-sizing', 'border-box'], ['width', p.w + 'px'], ['height', p.h + 'px'], ['min-width', '0'],
+        ['max-width', 'none'], ['min-height', '0'], ['max-height', 'none'], ['flex', '0 0 auto']]) st.setProperty(k, v, 'important');
+    }
+  }
+
+  const shortName = (el) => `${KIND_LABEL[pickKind(el)] || el.tagName.toLowerCase()} "${(labelOf(el) || '<' + el.tagName.toLowerCase() + '>').slice(0, 40)}"`;
+  const shiftText = (dx, dy) => [dx ? `${Math.abs(Math.round(dx))}px ${dx > 0 ? 'right' : 'left'}` : '', dy ? `${Math.abs(Math.round(dy))}px ${dy > 0 ? 'down' : 'up'}` : ''].filter(Boolean).join(', ');
+
+  function moveSummary(m) {
+    const parts = [];
+    if (Math.abs(m.dx) + Math.abs(m.dy) >= 2) parts.push(shiftText(m.dx, m.dy));
+    if (m.resized) parts.push(`${m.from.w}×${m.from.h} → ${m.to.w}×${m.to.h}`);
+    if (m.drop) parts.push(`${m.drop.where} ${m.drop.label}`);
+    return parts.join(' · ');
+  }
+
+  // Where in the layout the element would land: before/after a sibling-level element, or inside a container.
+  function computeDrop(x, y) {
+    const el = moving.el;
+    const hit = document.elementsFromPoint(x, y).find((e) => e !== host && e !== el && !el.contains(e) &&
+      e !== document.documentElement && e !== document.body);
+    if (!hit) return null;
+    let ref = findTarget(hit) || hit;
+    if (el.contains(ref)) return null;
+    const area = (r) => r.width * r.height;
+    const er = moving.base;
+    const rr = ref.getBoundingClientRect();
+    if (ref.contains(el) || (ref.children.length && area(rr) > 4 * er.w * er.h)) {
+      // a container: snap to its nearest child
+      let best = null, bd = Infinity;
+      for (const c of ref.children) {
+        if (c === el || c === host) continue;
+        const r = c.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+        if (d < bd) { bd = d; best = c; }
+      }
+      if (!best) return { ref, where: 'inside', axis: 'y' };
+      ref = best;
+    }
+    const r = ref.getBoundingClientRect();
+    const pr = ref.parentElement ? ref.parentElement.getBoundingClientRect() : r;
+    const pcs = ref.parentElement ? getComputedStyle(ref.parentElement) : null;
+    const disp = getComputedStyle(ref).display;
+    const horizontal = (pcs && pcs.display.includes('flex') && !pcs.flexDirection.startsWith('column')) ||
+      disp.startsWith('inline') || (pcs && pcs.display.includes('grid') && r.width < pr.width * 0.7);
+    const where = horizontal ? (x < r.left + r.width / 2 ? 'before' : 'after') : (y < r.top + r.height / 2 ? 'before' : 'after');
+    const sib = (n, dir) => { let s = n[dir]; while (s && s === host) s = s[dir]; return s; };
+    if (ref === el || (where === 'before' && ref === sib(el, 'nextElementSibling')) || (where === 'after' && ref === sib(el, 'previousElementSibling'))) return null;
+    return { ref, where, axis: horizontal ? 'x' : 'y' };
+  }
+
+  function startMove() {
+    const el = editing.els[0];
+    if (!el || !el.isConnected || editing.els.length !== 1) return;
+    const ed = editing;
+    closeEditor();
+    const orig = el.getAttribute('style');
+    const r = el.getBoundingClientRect();
+    const p = ed.move ? ed.move.preview : null;
+    moving = {
+      el, ed, orig, drag: null, drop: null,
+      base: { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height },
+      dx: p ? p.dx : 0, dy: p ? p.dy : 0, w: p ? p.w : r.width, h: p ? p.h : r.height,
+    };
+    if (ed.move && ed.move.drop) {
+      try { const ref = document.querySelector(ed.move.drop.selector); if (ref) moving.drop = { ref, where: ed.move.drop.where, axis: ed.move.drop.axis }; } catch { /* stale selector */ }
+    }
+    ui.moveBar.innerHTML = `<span class="mv-read"></span><span class="mv-help">drag · handles resize (Shift keeps ratio) · arrows nudge</span>
+      <button class="btn" data-mv="reset">Reset</button><button class="btn" data-mv="cancel">Cancel</button><button class="btn primary" data-mv="done">Done ⏎</button>`;
+    ui.mover.hidden = ui.moveBar.hidden = ui.from.hidden = false;
+    applyMove();
+  }
+
+  function applyMove() {
+    const m = moving;
+    applyPreview(m.el, m.orig, m, { w: m.base.w, h: m.base.h });
+    const parts = [];
+    if (Math.round(m.dx) || Math.round(m.dy)) parts.push(shiftText(m.dx, m.dy));
+    if (Math.abs(m.w - m.base.w) >= 1 || Math.abs(m.h - m.base.h) >= 1) parts.push(`${Math.round(m.base.w)}×${Math.round(m.base.h)} → ${Math.round(m.w)}×${Math.round(m.h)}`);
+    if (m.drop) parts.push(`${m.drop.where} ${shortName(m.drop.ref)}`);
+    ui.moveBar.querySelector('.mv-read').textContent = parts.join(' · ') || 'Drag the element';
+  }
+
+  function positionMover() {
+    const m = moving;
+    if (!m.el.isConnected) { finishMove(false); return; }
+    placeBox(ui.mover, m.el.getBoundingClientRect());
+    placeBox(ui.from, { left: m.base.x - scrollX, top: m.base.y - scrollY, width: m.base.w, height: m.base.h });
+    const d = m.drop;
+    if (!d || !d.ref.isConnected) { ui.drop.hidden = true; return; }
+    const r = d.ref.getBoundingClientRect();
+    ui.drop.className = 'drop' + (d.where === 'inside' ? ' inside' : '');
+    const st = ui.drop.style;
+    if (d.where === 'inside') placeBox(ui.drop, r);
+    else if (d.axis === 'x') Object.assign(st, { left: (d.where === 'before' ? r.left : r.right) - 2 + 'px', top: r.top + 'px', width: '4px', height: r.height + 'px' });
+    else Object.assign(st, { left: r.left + 'px', top: (d.where === 'before' ? r.top : r.bottom) - 2 + 'px', width: r.width + 'px', height: '4px' });
+    ui.drop.hidden = false;
+  }
+
+  function finishMove(keep) {
+    const m = moving;
+    if (!m) return;
+    moving = null;
+    ui.mover.hidden = ui.moveBar.hidden = ui.from.hidden = ui.drop.hidden = true;
+    let move = m.ed.move;
+    if (keep && m.el.isConnected) {
+      applyPreview(m.el, m.orig, m, { w: m.base.w, h: m.base.h });
+      const to = m.el.getBoundingClientRect();
+      restoreStyle(m.el, m.orig);
+      const from = m.el.getBoundingClientRect();
+      const R = Math.round;
+      const resized = Math.abs(to.width - from.width) >= 1 || Math.abs(to.height - from.height) >= 1;
+      const dx = R(to.left - from.left), dy = R(to.top - from.top);
+      move = Math.abs(dx) + Math.abs(dy) < 2 && !resized ? null : {
+        dx, dy, resized,
+        from: { x: R(from.left + scrollX), y: R(from.top + scrollY), w: R(from.width), h: R(from.height) },
+        to: { x: R(to.left + scrollX), y: R(to.top + scrollY), w: R(to.width), h: R(to.height) },
+        viewport: { w: innerWidth, h: innerHeight },
+        preview: { dx: R(m.dx), dy: R(m.dy), w: R(m.w), h: R(m.h) },
+        drop: m.drop && m.drop.ref.isConnected ? (() => {
+          const parent = m.drop.where === 'inside' ? m.drop.ref : m.drop.ref.parentElement;
+          return {
+            where: m.drop.where, axis: m.drop.axis, label: shortName(m.drop.ref), selector: cssPath(m.drop.ref),
+            sameParent: parent === m.el.parentElement, container: parent && parent !== document.body ? cssPath(parent) : 'body',
+          };
+        })() : null,
+      };
+    } else if (m.el.isConnected) restoreStyle(m.el, m.orig);
+    const ed = m.ed;
+    openEditor(ed.els, ed.ann);
+    Object.assign(editing, { presets: ed.presets, note: ed.note, tab: ed.tab, q: ed.q, startSig: ed.startSig, move });
+    renderEditor();
+  }
+
+  ui.mover.addEventListener('pointerdown', (e) => {
+    if (!moving || e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    ui.mover.setPointerCapture(e.pointerId);
+    const m = moving;
+    m.drag = { h: (e.target.dataset && e.target.dataset.h) || 'move', x: e.clientX, y: e.clientY, dx: m.dx, dy: m.dy, w: m.w, hh: m.h, ratio: m.w / m.h };
+  });
+  ui.mover.addEventListener('pointermove', (e) => {
+    const m = moving;
+    if (!m || !m.drag) return;
+    const d = m.drag, mx = e.clientX - d.x, my = e.clientY - d.y;
+    if (d.h === 'move') {
+      m.dx = d.dx + mx; m.dy = d.dy + my;
+      m.drop = computeDrop(e.clientX, e.clientY);
+    } else {
+      let w = d.w, h = d.hh, dx = d.dx, dy = d.dy;
+      if (d.h.includes('e')) w = d.w + mx;
+      if (d.h.includes('w')) w = d.w - mx;
+      if (d.h.includes('s')) h = d.hh + my;
+      if (d.h.includes('n')) h = d.hh - my;
+      if (e.shiftKey && d.h.length === 2) h = w / d.ratio;
+      w = Math.max(8, w); h = Math.max(8, h);
+      if (d.h.includes('w')) dx = d.dx + (d.w - w);   // keep the opposite edge in place
+      if (d.h.includes('n')) dy = d.dy + (d.hh - h);
+      Object.assign(m, { w, h, dx, dy });
+    }
+    applyMove();
+  });
+  const endDrag = () => { if (moving) moving.drag = null; };
+  ui.mover.addEventListener('pointerup', endDrag);
+  ui.mover.addEventListener('pointercancel', endDrag);
+  ui.moveBar.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mv]'); if (!b || !moving) return;
+    if (b.dataset.mv === 'done') finishMove(true);
+    else if (b.dataset.mv === 'cancel') finishMove(false);
+    else { Object.assign(moving, { dx: 0, dy: 0, w: moving.base.w, h: moving.base.h, drop: null }); applyMove(); }
+  });
 
   // ───────────────────────── render: markers / bar / panel ─────────────────────────
   function renderAll() {
@@ -965,7 +1237,7 @@
           <div class="num">${a.n}</div>
           <div class="body">
             <div class="t">${esc(name)} <small>${esc(kind)}</small></div>
-            ${a.presets.length ? `<div class="tags">${a.presets.map((id) => `<span class="tag">${esc(PMAP[id] ? PMAP[id].name : id)}</span>`).join('')}</div>` : ''}
+            ${a.presets.length || a.move ? `<div class="tags">${a.move ? '<span class="tag mv">✥ Move / resize</span>' : ''}${a.presets.map((id) => `<span class="tag">${esc(PMAP[id] ? PMAP[id].name : id)}</span>`).join('')}</div>` : ''}
             ${a.note ? `<div class="note">${esc(a.note)}</div>` : ''}
             ${other ? `<div class="warn">on another page: ${esc(a.page.replace(location.origin, '') || '/')}</div>` : ''}
             ${missing ? '<div class="warn">element not found on the page right now</div>' : ''}
@@ -1090,6 +1362,7 @@
     '4. Do not touch anything not mentioned. New dependencies only if there is no other way; first use what the project already has (CSS, existing animation libraries, components).',
     '5. Keep animations short (usually 100–350ms), transform/opacity only where possible, and always respect prefers-reduced-motion.',
     '6. For text elements: change the wording only if a copy preset or my comment asks for it. When you rewrite copy, keep the site\'s language and tone, and edit the translation files instead if the text comes from i18n.',
+    '7. A "Move / resize" block is the layout I want. Get there with the layout itself (DOM order, flex/grid, gap, alignment, width rules), not with transform or absolute positioning, unless that really is the right tool. Pixel numbers are from my screen; keep the result responsive.',
     '',
     'At the end, give a short report for each number: done / not done (why) / which files changed.',
   ].join('\n');
@@ -1121,7 +1394,19 @@
           L.push(`${pre}- Current: ${t.size}px, ${t.style}`);
           if (t.typography) L.push(`${pre}- Typography: ${t.typography}`);
         }
-        if (withShots && a.shot) L.push(`- Screenshot: {{shot:${a.id}}}`);
+        if (withShots && a.shot) L.push(`- Screenshot: {{shot:${a.id}}}${a.move ? ' (dashed box: where it is now, solid box: where it should go)' : ''}`);
+        if (a.move) {
+          const m = a.move;
+          L.push('', '**Move / resize:**');
+          if (Math.abs(m.dx) + Math.abs(m.dy) >= 2) L.push(`- Position: ${shiftText(m.dx, m.dy)} (page coordinates: from x ${m.from.x}, y ${m.from.y} to x ${m.to.x}, y ${m.to.y}; viewport ${m.viewport.w}×${m.viewport.h})`);
+          if (m.resized) {
+            const pct = (a1, b1) => (a1 === b1 ? '' : `${b1 > a1 ? '+' : ''}${Math.round((b1 - a1) / a1 * 100)}%`);
+            const dw = pct(m.from.w, m.to.w), dh = pct(m.from.h, m.to.h);
+            L.push(`- Size: ${m.from.w}×${m.from.h} → ${m.to.w}×${m.to.h}${dw || dh ? ` (${[dw && 'width ' + dw, dh && 'height ' + dh].filter(Boolean).join(', ')})` : ''}`);
+          }
+          if (m.drop) L.push(`- New place in the layout: ${m.drop.where} ${m.drop.label} (\`${m.drop.selector}\`)${m.drop.sameParent ? ', in the same container' : `, inside \`${m.drop.container}\``}`);
+          else if (Math.abs(m.dx) + Math.abs(m.dy) >= 2) L.push('- New place in the layout: same position in the DOM, so this is a shift (spacing / alignment), not a reorder.');
+        }
         if (a.presets.length) {
           L.push('', '**Apply:**');
           for (const id of a.presets) {

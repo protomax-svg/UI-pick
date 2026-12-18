@@ -9,6 +9,7 @@ It is not a site builder. The patterns you pick are an *intent*. The agent decid
 ## What it does
 
 - **Pick interactive elements and text.** Buttons, links, inputs, selects, toggles, list items, and also headings, paragraphs, labels and captions. Clickable elements always win; text is picked when nothing clickable is under the cursor. Clicking a `<strong>` inside a paragraph takes the whole paragraph.
+- **Move and resize on the page.** Drag an element to where it should be and pull its edges to the size you want. The agent gets the offsets, the new size and where the element lands in the layout ("before the Save button, same container"), plus a screenshot of the result.
 - **64 presets in 6 categories:** Motion, Feedback, Simplify, Psychology (Laws of UX), States, Text. The *Suggested* tab shows the presets made for the kind of element you picked.
 - **Context for the agent.** For each element: a stable CSS selector, an HTML snippet, size and current styles. For text, the text itself and its typography (font, line height, measured line length). The React, Vue, Svelte or Angular component and source file are included when the page exposes them (dev builds).
 - **Screenshots** of each marked element, cropped with an outline.
@@ -48,6 +49,17 @@ To change the hotkey: `chrome://extensions/shortcuts` in Chrome, or **about:addo
 | <kbd>Enter</kbd> | Open the editor for the highlighted element |
 | <kbd>Ctrl</kbd>+<kbd>Enter</kbd> | Save the edit |
 | <kbd>Esc</kbd> | Close the editor / leave pick mode |
+
+### Move and resize
+
+Open an element in the editor and press **✥**. The element moves on the page for real, so you see the result:
+
+- Drag it anywhere. A pink line shows where it would land in the layout: before or after a neighbour, or inside a container.
+- Drag the handles to resize. Hold <kbd>Shift</kbd> on a corner to keep the proportions.
+- Arrow keys nudge by 1px, <kbd>Shift</kbd>+arrows by 10px.
+- <kbd>Enter</kbd> or **Done** keeps the change, <kbd>Esc</kbd> or **Cancel** drops it, **Reset** starts over.
+
+The page goes back to normal as soon as you finish: the edit only records the change. A dashed box in the editor shows the target spot. You can combine a move with presets and a comment in the same edit. The prompt asks the agent to get there with the layout itself (DOM order, flex/grid, spacing) rather than with `transform` or absolute positioning.
 
 While picking, clicks don't reach the page, so you can mark a "Delete" button safely. Marked elements get numbered markers; click one to change the edit. The **Edits** panel lists everything on this site, including edits made on other pages.
 
@@ -148,6 +160,11 @@ How to work: …
 - HTML: `` <button class="btn primary" data-testid="save-profile">Save</button> ``
 - Current: 107×41px, font 15px/600, color rgb(255, 255, 255), bg rgb(37, 99, 235), radius 8px
 - Screenshot: …
+
+**Move / resize:**
+- Position: 118px right (page coordinates: from x 134, y 457 to x 252, y 457; viewport 1280×800)
+- Size: 107×41 → 140×41 (width +31%)
+- New place in the layout: after button "Cancel" (`.actions > button:nth-of-type(2)`), in the same container
 
 **Apply:**
 - **Stateful Button** — Button states: idle → loading (spinner, disabled, fixed width) → success ✓ / error …
