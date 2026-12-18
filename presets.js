@@ -1,7 +1,7 @@
 // Catalog of UX/UI patterns for UI Pick.
 // Each preset: id, name (industry name), cat, for (which elements it fits),
 // desc (short, for the human), hint (instruction for the agent), star (favorites).
-// for: button | link | input | select | toggle | list | group | any
+// for: button | link | input | select | toggle | list | group | heading | text | any
 // Add your own presets right here — the overlay picks them up automatically.
 
 globalThis.UIPICK_CATEGORIES = [
@@ -10,6 +10,7 @@ globalThis.UIPICK_CATEGORIES = [
   { id: 'simplify', name: 'Simplify' },
   { id: 'psy',      name: 'Psychology' },
   { id: 'states',   name: 'States' },
+  { id: 'text',     name: 'Text' },
 ];
 
 globalThis.UIPICK_PRESETS = [
@@ -70,10 +71,10 @@ globalThis.UIPICK_PRESETS = [
   { id: 'stateful-button', cat: 'feedback', name: 'Stateful Button', for: ['button'],
     desc: 'idle → loading → success/error right inside the button.',
     hint: 'Button states: idle → loading (spinner, disabled, fixed width) → success ✓ / error for ~1.5s → back. No double submit on double click.' },
-  { id: 'success-animation', cat: 'feedback', name: 'Success Animation', for: ['button', 'any'],
+  { id: 'success-animation', cat: 'feedback', name: 'Success Animation', for: ['button', 'toggle', 'group'],
     desc: 'A checkmark "draws" itself after a successful action.',
     hint: 'After success — an SVG checkmark animated via stroke-dashoffset over ~400ms, then a soft return to the original look.' },
-  { id: 'pulse-confirm', cat: 'feedback', name: 'Pulse to Confirm', for: ['button', 'toggle', 'any'],
+  { id: 'pulse-confirm', cat: 'feedback', name: 'Pulse to Confirm', for: ['button', 'toggle', 'list'],
     desc: 'A short pulse/flash confirms that the action went through.',
     hint: 'After a successful action — a single pulse (box-shadow ring or scale 1→1.04→1), 300–400ms.' },
   { id: 'shake-error', cat: 'feedback', name: 'Shake on Error', for: ['input', 'button', 'group'],
@@ -102,7 +103,7 @@ globalThis.UIPICK_PRESETS = [
   { id: 'contextual-toolbar', cat: 'simplify', name: 'Contextual Toolbar', for: ['group', 'list', 'button'], star: true,
     desc: 'Actions appear next to the selected object.',
     hint: 'Instead of always-visible buttons — a toolbar with actions that appears at the selected/hovered object.' },
-  { id: 'command-palette', cat: 'simplify', name: 'Command Palette', for: ['button', 'group', 'any'], star: true,
+  { id: 'command-palette', cat: 'simplify', name: 'Command Palette', for: ['button', 'group'], star: true,
     desc: 'Ctrl/Cmd+K — search across actions.',
     hint: 'Add a command palette on Ctrl/Cmd+K with search across actions, including this one. If a palette already exists, add this action to it.' },
   { id: 'inline-editing', cat: 'simplify', name: 'Inline Editing', for: ['any', 'list'], star: true,
@@ -137,10 +138,10 @@ globalThis.UIPICK_PRESETS = [
   { id: 'hick', cat: 'psy', name: "Hick's Law", for: ['group', 'select'],
     desc: 'Fewer options — faster decisions.',
     hint: 'Reduce the number of simultaneously visible options, group them, highlight the recommended one.' },
-  { id: 'von-restorff', cat: 'psy', name: 'Von Restorff Effect', for: ['button', 'group'],
+  { id: 'von-restorff', cat: 'psy', name: 'Von Restorff Effect', for: ['button', 'group', 'text'],
     desc: 'The primary action stands out visually.',
     hint: 'Make the primary action clearly different from secondary ones (color, weight, size); tone down the rest.' },
-  { id: 'proximity', cat: 'psy', name: 'Law of Proximity', for: ['group'],
+  { id: 'proximity', cat: 'psy', name: 'Law of Proximity', for: ['group', 'heading', 'text'],
     desc: 'Related things together, unrelated apart.',
     hint: 'Regroup with spacing: related elements closer together, groups separated by larger gaps.' },
   { id: 'peak-end', cat: 'psy', name: 'Peak-End Rule', for: ['button'],
@@ -175,4 +176,45 @@ globalThis.UIPICK_PRESETS = [
   { id: 'selected-state', cat: 'states', name: 'Clear Selected State', for: ['toggle', 'list', 'select', 'link'],
     desc: 'Obvious what is selected/active right now.',
     hint: 'The selected/active state is clearly visible (not by color alone): an indicator, font weight, an icon; animated transition between options.' },
+
+  // ───────── Text ─────────
+  { id: 'text-reveal', cat: 'text', name: 'Text Reveal', for: ['heading', 'text'], star: true,
+    desc: 'Lines or words fade up as the text scrolls into view.',
+    hint: 'When the text enters the viewport (IntersectionObserver, once) — lines or words appear with fade + translateY 8–12px, 30–60ms stagger, under ~600ms in total. The text stays in the DOM and readable for screen readers; no animation with prefers-reduced-motion.' },
+  { id: 'typewriter', cat: 'text', name: 'Typewriter', for: ['heading'],
+    desc: 'The headline types itself out, with a blinking caret.',
+    hint: 'Type the headline (or only its last words) character by character, ~30–50ms per character, caret blinks after. The full text is in the DOM/aria-label from the start, the layout does not jump (reserve the width/height), no effect with prefers-reduced-motion. Run once, not in a loop.' },
+  { id: 'marker-highlight', cat: 'text', name: 'Marker Highlight', for: ['heading', 'text'],
+    desc: 'The key phrase gets a hand-drawn marker or underline.',
+    hint: 'Pick the 1–3 most important words (or the ones in my comment) and wrap them in <mark>/<span> with a marker background or underline that draws in from left to right (background-size 0→100%, ~500ms) when it comes into view. Use an accent color from the existing palette.' },
+  { id: 'gradient-text', cat: 'text', name: 'Gradient Text', for: ['heading'],
+    desc: 'An accent gradient on the headline or one word of it.',
+    hint: 'background-clip: text with a gradient from the existing brand colors, on the whole heading or its key word only. Keep a solid color fallback and contrast of at least 4.5:1 (3:1 for large text) at every point of the gradient.' },
+  { id: 'type-scale', cat: 'text', name: 'Type Scale', for: ['heading', 'text'], star: true,
+    desc: 'Size and weight fit the project\'s type scale and hierarchy.',
+    hint: 'Bring the size, weight and line-height in line with the project\'s type scale (existing tokens/variables/utility classes); the heading level must match its visual weight and the document outline (one h1, no skipped levels). No new one-off sizes.' },
+  { id: 'readable-measure', cat: 'text', name: 'Readable Line Length', for: ['text'],
+    desc: '45–75 characters per line and comfortable line-height.',
+    hint: 'Limit body text width to about 60–70ch (max-width in ch), line-height 1.5–1.7 for body text, spacing between paragraphs about 0.75–1em. Do not narrow headings and UI labels by the same rule.' },
+  { id: 'balanced-wrap', cat: 'text', name: 'Balanced Wrapping', for: ['heading', 'text'],
+    desc: 'No orphan word on the last line; even lines in headings.',
+    hint: 'text-wrap: balance for headings and short centered text, text-wrap: pretty for paragraphs. Where it matters, a &nbsp; between the last two words. No manual <br> that breaks on other widths.' },
+  { id: 'fluid-type', cat: 'text', name: 'Fluid Typography', for: ['heading', 'text'],
+    desc: 'The size scales smoothly with the screen width.',
+    hint: 'font-size via clamp(min, preferred with vw + rem, max), so text does not jump between breakpoints and still respects user zoom (always include rem in the formula). Keep the min/max within the existing type scale.' },
+  { id: 'text-contrast', cat: 'text', name: 'Text Contrast', for: ['heading', 'text', 'link', 'button'],
+    desc: 'Readable contrast against the background (WCAG AA).',
+    hint: 'Check the contrast of this text against its real background: at least 4.5:1 for normal text and 3:1 for large (24px+, or 18.5px+ bold). If it fails, adjust the color using the closest tokens from the palette, including hover/disabled/placeholder states.' },
+  { id: 'truncate-reveal', cat: 'text', name: 'Truncate with Reveal', for: ['text', 'list'],
+    desc: 'Long text is clamped to N lines with "Show more".',
+    hint: 'Clamp long text to 2–4 lines (line-clamp) with a soft fade and a "Show more"/"Show less" button that expands in place with a height animation. Show the button only when the text is really cut off; the full text stays available to screen readers.' },
+  { id: 'clear-microcopy', cat: 'text', name: 'Clearer Microcopy', for: ['heading', 'text', 'button', 'link', 'input'], star: true,
+    desc: 'Shorter, plainer and more specific wording.',
+    hint: 'Rewrite this text: shorter, plainer and specific, say what happens or what the user gets, no jargon or filler. Same language and tone as the rest of the site; buttons start with a verb. List the old and new text in the report.' },
+  { id: 'scannable', cat: 'text', name: 'Scannable Text', for: ['text', 'group'],
+    desc: 'Short paragraphs, lists, the key point first.',
+    hint: 'Make the text easy to scan: the main point in the first sentence, short paragraphs (2–3 sentences), lists for enumerations, bold for the 2–3 key words at most. Do not cut meaning; keep the wording unless my comment asks to rewrite it.' },
+  { id: 'benefit-headline', cat: 'text', name: 'Benefit Headline', for: ['heading'],
+    desc: 'The headline says what the user gets, not what the product is.',
+    hint: 'Rewrite the headline around the user\'s benefit or outcome, specific and short (up to ~8–10 words); the subheading, if there is one, adds the how. Use the variant you consider best and give 2 alternatives in the report.' },
 ];

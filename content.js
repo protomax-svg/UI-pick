@@ -77,7 +77,7 @@
 
   const KIND_LABEL = {
     button: 'button', link: 'link', input: 'field', select: 'dropdown',
-    toggle: 'toggle', list: 'list item', group: 'group',
+    toggle: 'toggle', list: 'list item', group: 'group', heading: 'heading', text: 'text',
   };
   const pageKey = () => location.origin + location.pathname + location.search;
 
@@ -108,12 +108,41 @@
     return pointerCandidate;
   }
 
+  // Text: headings, paragraphs, labels, captions… Interactive elements always win;
+  // text is the fallback when nothing clickable is under the cursor.
+  const HEADING = 'h1,h2,h3,h4,h5,h6,[role=heading]';
+  const TEXT_BLOCK = HEADING + ',p,blockquote,figcaption,li,dt,dd,td,th,caption,legend,label,pre,address';
+  const hasOwnText = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim().length > 1);
+  const isPointer = (el) => getComputedStyle(el).cursor === 'pointer';
+
+  function isTextual(el) {
+    if (el.matches(INTERACTIVE) || isPointer(el)) return false;
+    return el.matches(HEADING) || hasOwnText(el);
+  }
+
+  function findText(start) {
+    for (let el = start; el && el.nodeType === 1 && el !== document.documentElement && el !== document.body; el = el.parentElement) {
+      if (!hasOwnText(el) && !el.matches(HEADING)) continue;
+      // an inline piece (<strong>, <span>) inside a paragraph/heading → take the whole block; ↑ goes further up
+      if (getComputedStyle(el).display.startsWith('inline')) {
+        const block = el.parentElement && el.parentElement.closest(TEXT_BLOCK);
+        if (block && block !== document.body) return block;
+      }
+      return el;
+    }
+    return null;
+  }
+
+  const findTarget = (start) => findInteractive(start) || findText(start);
+
   function countInteractive(el) {
     try { return el.querySelectorAll(INTERACTIVE).length; } catch { return 0; }
   }
 
   function kindOf(el) {
     const tag = el.tagName.toLowerCase();
+    // a paragraph with a couple of inline links is still text, not a group of controls
+    if (isTextual(el) && !el.draggable && (el.matches(TEXT_BLOCK) || countInteractive(el) < 2)) return el.matches(HEADING) ? 'heading' : 'text';
     const role = el.getAttribute('role');
     const type = (el.getAttribute('type') || '').toLowerCase();
     if (tag === 'input') {
@@ -128,8 +157,11 @@
     if (tag === 'li' || tag === 'tr' || ['option', 'treeitem', 'row', 'listitem', 'menuitem'].includes(role) || el.draggable) return 'list';
     if (tag === 'button' || role === 'button' || tag === 'summary') return 'button';
     if (countInteractive(el) >= 2) return 'group';
-    return 'button';
+    return el.matches(INTERACTIVE) || isPointer(el) ? 'button' : 'group';
   }
+
+  // kind for a picked element: a container with several controls is a group, unless it is a text block
+  const pickKind = (el) => !el.matches(INTERACTIVE) && countInteractive(el) >= 2 && !(isTextual(el) && el.matches(TEXT_BLOCK)) ? 'group' : kindOf(el);
 
   function labelOf(el) {
     const tag = el.tagName.toLowerCase();
@@ -195,6 +227,22 @@
     }
   }
 
+  // real width of the text (not the block), line count and characters per line
+  function textMeasure(el, cs) {
+    try {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const rects = [...range.getClientRects()].filter((x) => x.width > 0);
+      const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
+      let lines = 0, last = -Infinity;
+      for (const t of rects.map((x) => x.top).sort((a, b) => a - b)) if (t > last + lh * 0.6) { lines++; last = t; }
+      lines = lines || 1;
+      const w = Math.round(range.getBoundingClientRect().width);
+      const len = (el.innerText || '').replace(/\s+/g, ' ').trim().length;
+      return `, text ${w}px wide, ${lines} line${lines > 1 ? 's' : ''}` + (lines > 1 ? ` (~${Math.round(len / lines)} chars per line)` : '');
+    } catch { return ''; }
+  }
+
   function describe(el) {
     const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
@@ -203,9 +251,11 @@
     const tsplit = (v) => v.split(/,(?![^(]*\))/).map((x) => x.trim());
     const tp = tsplit(cs.transitionProperty), td = tsplit(cs.transitionDuration), te = tsplit(cs.transitionTimingFunction);
     const transition = hasTransition ? tp.map((p, i) => `${p} ${td[i % td.length]} ${te[i % te.length]}`).join(', ') : undefined;
+    const kind = kindOf(el);
+    const textKind = kind === 'heading' || kind === 'text';
     return {
       tag: el.tagName.toLowerCase(),
-      kind: kindOf(el),
+      kind,
       label: labelOf(el),
       selector: cssPath(el),
       role: el.getAttribute('role') || undefined,
@@ -216,6 +266,11 @@
       style: `font ${cs.fontSize}/${cs.fontWeight}, color ${cs.color}, bg ${cs.backgroundColor}, radius ${cs.borderRadius}` +
         (transition ? `, transition ${transition}` : ''),
       framework: fw && fw.framework ? fw : undefined,
+      ...(textKind ? {
+        text: (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 400) || undefined,
+        typography: `family ${cs.fontFamily.split(',')[0].replace(/["']/g, '')}, size ${cs.fontSize}, line-height ${cs.lineHeight}, ` +
+          `weight ${cs.fontWeight}, letter-spacing ${cs.letterSpacing}, align ${cs.textAlign}` + textMeasure(el, cs),
+      } : {}),
     };
   }
 
@@ -532,7 +587,7 @@
   function setCurrent(el) {
     current = el;
     if (!el) return;
-    const kind = el === hoverBase || el.matches(INTERACTIVE) ? kindOf(el) : (countInteractive(el) >= 2 ? 'group' : kindOf(el));
+    const kind = el === hoverBase ? kindOf(el) : pickKind(el);
     const label = labelOf(el);
     const r = el.getBoundingClientRect();
     const already = annotations.some((a) => a.page === pageKey() && resolve(a).includes(el));
@@ -543,7 +598,7 @@
   function onMove(e) {
     if (!picking || editing) return;
     if (isOurs(e)) { ui.hl.hidden = true; return; }
-    const el = findInteractive(deepTarget(e));
+    const el = findTarget(deepTarget(e));
     if (el === hoverBase) return;
     hoverBase = el;
     depthStack = [];
@@ -561,8 +616,8 @@
   }
 
   function handlePick(e) {
-    let el = current && current.contains(deepTarget(e)) ? current : findInteractive(deepTarget(e));
-    if (!el) { toast('No interactive element here. Hover a button/field, or press ↑ to take the container.', { ms: 2600 }); return; }
+    let el = current && current.contains(deepTarget(e)) ? current : findTarget(deepTarget(e));
+    if (!el) { toast('Nothing to pick here. Hover a button, field or text, or press ↑ to take the container.', { ms: 2600 }); return; }
     if (e.shiftKey) {
       if (multiSel.has(el)) multiSel.delete(el); else multiSel.add(el);
       return;
@@ -616,8 +671,7 @@
     if (editing.els.length > 1) return 'group';
     const el = editing.els[0];
     if (editing.ann) return editing.ann.targets[0].kind;
-    if (!el.matches(INTERACTIVE) && countInteractive(el) >= 2) return 'group';
-    return kindOf(el);
+    return pickKind(el);
   }
 
   function openEditor(els, ann) {
@@ -659,8 +713,10 @@
     const q = editing.q.trim().toLowerCase();
     if (q) return PRESETS.filter((p) => (p.name + ' ' + p.desc + ' ' + p.id).toLowerCase().includes(q));
     if (editing.tab === 'fit') {
+      const score = (p) => (p.for.includes(editing.kind) ? 2 : 0) + (p.star ? 1 : 0);
       return PRESETS.filter((p) => p.for.includes(editing.kind) || p.for.includes('any'))
-        .sort((a, b) => (b.star ? 1 : 0) - (a.star ? 1 : 0));
+        // presets made for this kind first, then generic ones; favorites first within each
+        .sort((a, b) => score(b) - score(a));
     }
     if (editing.tab === 'star') return PRESETS.filter((p) => p.star);
     return PRESETS.filter((p) => p.cat === editing.tab);
@@ -1033,6 +1089,7 @@
     '3. If my comment contradicts a preset, the comment wins.',
     '4. Do not touch anything not mentioned. New dependencies only if there is no other way; first use what the project already has (CSS, existing animation libraries, components).',
     '5. Keep animations short (usually 100–350ms), transform/opacity only where possible, and always respect prefers-reduced-motion.',
+    '6. For text elements: change the wording only if a copy preset or my comment asks for it. When you rewrite copy, keep the site\'s language and tone, and edit the translation files instead if the text comes from i18n.',
     '',
     'At the end, give a short report for each number: done / not done (why) / which files changed.',
   ].join('\n');
@@ -1060,7 +1117,9 @@
             L.push(`${pre}- ${f.framework}: ${(f.components || []).join(' ‹ ') || '—'}${f.source ? ` — \`${f.source}\`` : ''}`);
           }
           L.push(`${pre}- HTML: \`\` ${t.html} \`\``);
+          if (t.text) L.push(`${pre}- Text: "${t.text}"`);
           L.push(`${pre}- Current: ${t.size}px, ${t.style}`);
+          if (t.typography) L.push(`${pre}- Typography: ${t.typography}`);
         }
         if (withShots && a.shot) L.push(`- Screenshot: {{shot:${a.id}}}`);
         if (a.presets.length) {

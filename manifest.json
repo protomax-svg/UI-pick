@@ -2,29 +2,62 @@
   "manifest_version": 3,
   "name": "UI Pick — UI edits for AI agents",
   "short_name": "UI Pick",
-  "version": "0.1.0",
-  "description": "Mark buttons and fields on the page, pick UX patterns and send the edits to Claude Code, Codex or a GitHub issue.",
-  "permissions": ["storage", "unlimitedStorage", "activeTab", "scripting", "tabs"],
-  "host_permissions": ["<all_urls>"],
-  "background": { "service_worker": "background.js" },
-  "action": { "default_title": "UI Pick (Ctrl+Shift+X)" },
+  "version": "0.2.0",
+  "description": "Mark buttons, fields and text on the page, pick UX patterns and send the edits to Claude Code, Codex or a GitHub issue.",
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "activeTab",
+    "scripting",
+    "tabs"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "action": {
+    "default_title": "UI Pick (Ctrl+Shift+X)"
+  },
   "commands": {
     "toggle-pick": {
-      "suggested_key": { "default": "Ctrl+Shift+X", "mac": "Command+Shift+X" },
+      "suggested_key": {
+        "default": "Ctrl+Shift+X",
+        "mac": "Command+Shift+X"
+      },
       "description": "Toggle element pick mode"
     }
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["presets.js", "content.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "presets.js",
+        "content.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["<all_urls>"],
-      "js": ["main-world.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "main-world.js"
+      ],
       "run_at": "document_idle",
       "world": "MAIN"
     }
-  ]
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "ui-pick@local",
+      "strict_min_version": "128.0"
+    }
+  }
 }
