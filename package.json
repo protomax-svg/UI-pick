@@ -5,6 +5,10 @@
   "bin": {
     "ui-pick": "bridge/bridge.js"
   },
+  "files": [
+    "bridge/",
+    "extension/"
+  ],
   "scripts": {
     "start": "node bridge/bridge.js",
     "mcp": "node bridge/bridge.js mcp"
