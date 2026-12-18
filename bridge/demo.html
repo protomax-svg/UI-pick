@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI Pick — demo page</title>
+<style>
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #f5f5f7; color: #1d1d1f; }
+  header { display: flex; align-items: center; gap: 24px; padding: 14px 32px; background: #fff; border-bottom: 1px solid #e5e5ea; }
+  header b { font-size: 17px; }
+  nav a { color: #555; text-decoration: none; margin-right: 18px; }
+  nav a.active { color: #000; font-weight: 600; }
+  main { max-width: 880px; margin: 32px auto; padding: 0 24px; display: grid; gap: 20px; }
+  .card { background: #fff; border-radius: 14px; padding: 22px 24px; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+  h2 { margin: 0 0 14px; font-size: 18px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .btn { border: 0; border-radius: 8px; padding: 9px 16px; font: inherit; cursor: pointer; background: #e9e9ee; }
+  .btn.primary { background: #2563eb; color: #fff; }
+  .btn.danger { background: #fee2e2; color: #b91c1c; }
+  label { display: grid; gap: 4px; font-size: 13px; color: #555; }
+  input, select { font: inherit; padding: 8px 10px; border: 1px solid #d1d1d6; border-radius: 8px; min-width: 220px; }
+  .tabs { display: flex; gap: 4px; background: #eee; padding: 4px; border-radius: 10px; width: max-content; }
+  .tabs div { padding: 6px 14px; border-radius: 7px; cursor: pointer; }
+  .tabs .on { background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+  ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+  li { display: flex; align-items: center; justify-content: space-between; background: #fafafa; border: 1px solid #eee; border-radius: 10px; padding: 10px 14px; }
+  .switch { width: 42px; height: 24px; border-radius: 12px; background: #ccc; position: relative; cursor: pointer; }
+  .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; }
+  .switch[aria-checked=true] { background: #34c759; }
+  .switch[aria-checked=true]::after { left: 21px; }
+  .tip { color: #666; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <b>Acme Dashboard</b>
+  <nav><a href="#" class="active">Overview</a><a href="#">Projects</a><a href="#">Settings</a></nav>
+  <button class="btn primary" style="margin-left:auto" onclick="alert('new project')">+ New project</button>
+</header>
+<main>
+  <div class="card">
+    <p class="tip">This is a demo page. Press <b>Ctrl+Shift+X</b>, hover a button, field or text and click it to open the preset picker.</p>
+  </div>
+  <div class="card">
+    <h2>Profile</h2>
+    <div class="row">
+      <label>Name<input placeholder="Jane Doe"></label>
+      <label>Email<input type="email" placeholder="you@example.com"></label>
+      <label>Plan
+        <select><option>Free</option><option>Pro</option><option>Team</option></select>
+      </label>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <button class="btn primary" data-testid="save-profile">Save</button>
+      <button class="btn">Cancel</button>
+      <button class="btn danger">Delete account</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Notifications</h2>
+    <p class="tip" style="max-width:460px">Choose how we contact you about new tasks, mentions and the weekly report. You can change this at any time, and we never send more than one email a day.</p>
+    <div class="row"><div class="switch" role="switch" aria-checked="true" tabindex="0" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked')!=='true')"></div> Emails about new tasks</div>
+    <div class="tabs" style="margin-top:16px"><div class="on" onclick="">Day</div><div onclick="">Week</div><div onclick="">Month</div></div>
+  </div>
+  <div class="card">
+    <h2>Tasks</h2>
+    <ul>
+      <li>Build the landing page <button class="btn">Delete</button></li>
+      <li>Set up payments <button class="btn">Delete</button></li>
+      <li>Fix onboarding <button class="btn">Delete</button></li>
+    </ul>
+  </div>
+</main>
+<script src="/overlay.js"></script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # UI Pick
 
-A browser extension for marking UI edits right on the page and handing them to an AI coding agent (Claude Code, Codex, or Claude in GitHub Actions).
+A browser extension for marking UI edits right on the page and handing them to an AI coding agent (Claude Code, Codex, or Claude in GitHub Actions), plus a small local bridge that runs the agent in your project.
 
 Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd>, click a button, field, dropdown, heading or paragraph, pick the UX patterns you want (Morphing Button, Hold to Confirm, Text Reveal, Clearer Microcopy…) or describe the change in your own words. UI Pick collects the edits with everything the agent needs to find the element in your code, and sends them off.
 
@@ -16,21 +16,21 @@ It is not a site builder. The patterns you pick are an *intent*. The agent decid
 
 ## Install
 
-The repository is the extension folder itself. The same `manifest.json` works in Chrome and Firefox.
-
 ```bash
-git clone git@github.com:protomax-svg/UI-pick.git
+git clone https://github.com/protomax-svg/UI-pick.git
 ```
+
+The extension is in the `extension/` folder. The same `manifest.json` works in Chrome and Firefox.
 
 **Chrome, Edge, Brave, Arc**
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
-2. Click **Load unpacked** and choose the cloned folder.
+2. Click **Load unpacked** and choose the `extension/` folder.
 
 **Firefox 128+**
 
 1. Open `about:debugging#/runtime/this-firefox`.
-2. Click **Load Temporary Add-on…** and choose `manifest.json` in the cloned folder.
+2. Click **Load Temporary Add-on…** and choose `extension/manifest.json`.
 3. On the welcome page, click **Allow access to sites** (Firefox does not grant site access on install). You can also click the toolbar icon on any page to grant it.
 
 A temporary add-on is removed when Firefox restarts. To keep it installed, sign it through [addons.mozilla.org](https://addons.mozilla.org/developers/) (it can stay unlisted).
@@ -66,7 +66,46 @@ Open **Send ▾** on the bottom bar:
 | **Copy prompt** | Copies the full prompt as Markdown | Nothing |
 | **Download .md** | Saves the prompt as a file | Nothing |
 
-The bridge is a small local HTTP server that listens on `http://127.0.0.1:7777` (configurable at the bottom of the **Edits** panel). It is not part of this repository yet. Without it, use GitHub, Copy prompt or Download.
+Without the bridge, use GitHub, Copy prompt or Download.
+
+### Local bridge: Claude Code, Codex, open session
+
+The bridge is a single Node.js file with no dependencies (Node 18+). Run it in the folder of the project you are editing:
+
+```bash
+cd ~/code/my-app
+npx -y github:protomax-svg/UI-pick
+```
+
+Or from a clone: `node /path/to/UI-pick/bridge/bridge.js`. Options: `--project DIR` (default: the current folder) and `--port 7777`.
+
+It listens on `http://127.0.0.1:7777` only (the address can be changed at the bottom of the **Edits** panel) and does this with each batch of edits:
+
+1. Saves it to `.ui-edits/<date-time>/` in the project: `request.md` (the prompt), `shots/` (element screenshots), `annotations.json`. The newest prompt is also copied to `.ui-edits/latest.md`. The folder gets its own `.gitignore`, so it never ends up in your commits.
+2. For **Claude Code** or **Codex**, starts the agent in the project folder, one batch at a time, and reports progress back to the page. Default commands:
+   - `claude -p {prompt} --permission-mode acceptEdits`
+   - `codex exec --full-auto {prompt}`
+
+   Override them with `UIPICK_CLAUDE_CMD` and `UIPICK_CODEX_CMD`; `{prompt}` is replaced with the prompt. The agent's output goes to the terminal and to `agent.log` in the batch folder.
+3. For **To an open session**, only saves the batch. Then tell your agent "read .ui-edits/latest.md", or connect the bridge as an MCP server so the agent can fetch the edits itself.
+
+**MCP for an open Claude Code session.** `ui-pick mcp` runs the same HTTP server plus an MCP server on stdio with two tools: `get_ui_edits` (returns new edits with screenshots and marks them as taken) and `ui_edits_status`. To add it to Claude Code, run in the project folder:
+
+```bash
+claude mcp add ui-pick -- npx -y github:protomax-svg/UI-pick mcp
+```
+
+Then send edits with **To an open session** and tell Claude "pick up the UI edits". In MCP mode the bridge doesn't start agents itself: every batch waits for the session.
+
+**Without the extension.** The bridge also serves the overlay as a plain script, handy for a quick try or a browser where the extension isn't installed. Add this to a page of your dev server:
+
+```html
+<script src="http://127.0.0.1:7777/overlay.js"></script>
+```
+
+`http://127.0.0.1:7777/demo` opens a demo page with the overlay already on it. GitHub sending is available only in the extension.
+
+**Security.** The bridge accepts edits only from the extension and from local pages (`localhost`, `127.0.0.1`, `*.localhost`, `*.test`), so a website on the internet can't start an agent on your machine. It never listens on other network interfaces.
 
 ### GitHub: issue → Claude → pull request
 
@@ -87,77 +126,9 @@ The extension asks for the `repo` scope, so it can create issues and upload scre
 
 **3. Add the workflow to your project repository**
 
-Install the Claude GitHub App and add the secret. The simplest way is to run `/install-github-app` in Claude Code inside your project. Then commit this file as `.github/workflows/ui-pick.yml` on the default branch:
+Install the Claude GitHub App and add the secret. The simplest way is to run `/install-github-app` in Claude Code inside your project. Then copy [`github/ui-pick.yml`](github/ui-pick.yml) to your project as `.github/workflows/ui-pick.yml` and commit it to the default branch.
 
-<details>
-<summary>.github/workflows/ui-pick.yml</summary>
-
-```yaml
-# UI Pick → Claude Code → Pull Request
-# Runs when the ui-pick label is added to an issue (the extension adds it).
-# Add the label again by hand to make Claude take the issue again.
-name: UI Pick
-
-on:
-  issues:
-    types: [labeled]
-
-concurrency:
-  group: ui-pick-${{ github.event.issue.number }}
-  cancel-in-progress: false
-
-jobs:
-  implement:
-    if: github.event.label.name == 'ui-pick'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: write
-      pull-requests: write
-      issues: write
-      id-token: write
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-
-      # Element screenshots live on the separate ui-pick-assets branch; check it out next to the code
-      - name: UI Pick screenshots
-        run: |
-          if git fetch --depth=1 origin ui-pick-assets; then
-            git worktree add --detach "$RUNNER_TEMP/ui-pick-assets" FETCH_HEAD
-          else
-            mkdir -p "$RUNNER_TEMP/ui-pick-assets"
-          fi
-
-      - uses: anthropics/claude-code-action@v1
-        with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          # or a Claude subscription instead of an API key:
-          # claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          prompt: |
-            REPO: ${{ github.repository }}
-            ISSUE NUMBER: ${{ github.event.issue.number }}
-            SCREENSHOTS DIR: ${{ runner.temp }}/ui-pick-assets
-
-            This issue contains UI edits marked in the browser with UI Pick:
-            elements (selectors, HTML, component/file), the chosen UX patterns and the author's comments.
-
-            1. Read the issue: `gh issue view ${{ github.event.issue.number }}`.
-            2. Element screenshots: the `.ui-pick/...png` paths from the issue are in SCREENSHOTS DIR. Look at them.
-            3. Make the edits following the rules in the issue itself (a pattern is an intent, not a spec;
-               skip what doesn't fit and explain why; the author's comment wins over a preset).
-            4. Create the branch `ui-pick/issue-${{ github.event.issue.number }}`, commit, push
-               and open a PR with `gh pr create`, with "Closes #${{ github.event.issue.number }}" in the body
-               and a report for each edit number: done / not done (why) / which files.
-            5. Leave a short comment on the issue with a link to the PR (`gh issue comment`).
-            Do not commit anything from SCREENSHOTS DIR and do not touch the ui-pick-assets branch.
-          claude_args: >-
-            --add-dir ${{ runner.temp }}/ui-pick-assets
-            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(git:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh pr create:*)"
-```
-
-</details>
+The workflow runs when the `ui-pick` label is added to an issue (the extension adds it). Claude reads the issue and the screenshots, makes the edits on a new branch and opens a pull request with a report for each edit. To run it again, remove the label and add it back.
 
 Screenshots are committed to an orphan branch, `ui-pick-assets`, that shares no history with your code and has no workflows, so CI doesn't run on it. The issue shows them as images.
 
@@ -196,7 +167,7 @@ How to work: …
 
 ## Adding your own presets
 
-Presets live in [`presets.js`](presets.js). Add an object to `UIPICK_PRESETS`, and the overlay picks it up after the extension reloads:
+Presets live in [`extension/presets.js`](extension/presets.js). Add an object to `UIPICK_PRESETS`, and the overlay picks it up after the extension reloads:
 
 ```js
 { id: 'my-pattern', cat: 'motion', name: 'My Pattern', for: ['button', 'link'], star: true,
@@ -212,14 +183,18 @@ Presets live in [`presets.js`](presets.js). Add an object to `UIPICK_PRESETS`, a
 - Password field values are never captured.
 - Screenshots are taken only of marked elements, when you save an edit.
 - Edits stay in the extension's local storage until you send them where you choose. Nothing is sent anywhere else.
+- The bridge writes only to `.ui-edits/` in your project and talks only to `127.0.0.1`; the agents it starts are your own `claude` / `codex` with your own settings.
 
 ## Files
 
-| File | Purpose |
+| Path | Purpose |
 | --- | --- |
-| `manifest.json` | Manifest V3, shared by Chrome and Firefox |
-| `content.js` | The overlay: picking, editor, panel, prompt builder |
-| `presets.js` | Pattern catalog |
-| `main-world.js` | Runs in the page's own JS world to read React/Vue/Svelte/Angular component info |
-| `background.js` | Hotkey, screenshots, requests to the bridge, GitHub sign-in and issues |
-| `welcome.html`, `welcome.js` | First-run page that asks for site access (Firefox) |
+| `extension/manifest.json` | Manifest V3, shared by Chrome and Firefox |
+| `extension/content.js` | The overlay: picking, editor, panel, prompt builder |
+| `extension/presets.js` | Pattern catalog |
+| `extension/main-world.js` | Runs in the page's own JS world to read React/Vue/Svelte/Angular component info |
+| `extension/background.js` | Hotkey, screenshots, requests to the bridge, GitHub sign-in and issues |
+| `extension/welcome.html`, `welcome.js` | First-run page that asks for site access (Firefox) |
+| `bridge/bridge.js` | Local bridge: HTTP server, agent runner, MCP server |
+| `bridge/demo.html` | Demo page served at `/demo` |
+| `github/ui-pick.yml` | GitHub Actions workflow: issue → Claude → pull request |

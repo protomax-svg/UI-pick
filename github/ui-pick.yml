@@ -1,0 +1,70 @@
+# UI Pick → Claude Code → Pull Request
+# Copy to your repository as .github/workflows/ui-pick.yml
+#
+# Once:
+#   1. Install the Claude GitHub App on the repository and add the secret. The simplest way:
+#      run /install-github-app in Claude Code inside the project
+#      (secret ANTHROPIC_API_KEY, or CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token`).
+#   2. Commit this file to the default branch.
+#
+# Runs when the ui-pick label is added to an issue (the extension adds it).
+# Add the label again by hand to make Claude take the issue again.
+name: UI Pick
+
+on:
+  issues:
+    types: [labeled]
+
+concurrency:
+  group: ui-pick-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  implement:
+    if: github.event.label.name == 'ui-pick'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      # Element screenshots live on the separate ui-pick-assets branch; check it out next to the code
+      - name: UI Pick screenshots
+        run: |
+          if git fetch --depth=1 origin ui-pick-assets; then
+            git worktree add --detach "$RUNNER_TEMP/ui-pick-assets" FETCH_HEAD
+          else
+            mkdir -p "$RUNNER_TEMP/ui-pick-assets"
+          fi
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # or a Claude subscription instead of an API key:
+          # claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            ISSUE NUMBER: ${{ github.event.issue.number }}
+            SCREENSHOTS DIR: ${{ runner.temp }}/ui-pick-assets
+
+            This issue contains UI edits marked in the browser with UI Pick:
+            elements (selectors, HTML, component/file), the chosen UX patterns and the author's comments.
+
+            1. Read the issue: `gh issue view ${{ github.event.issue.number }}`.
+            2. Element screenshots: the `.ui-pick/...png` paths from the issue are in SCREENSHOTS DIR. Look at them.
+            3. Make the edits following the rules in the issue itself (a pattern is an intent, not a spec;
+               skip what doesn't fit and explain why; the author's comment wins over a preset).
+            4. Create the branch `ui-pick/issue-${{ github.event.issue.number }}`, commit, push
+               and open a PR with `gh pr create`, with "Closes #${{ github.event.issue.number }}" in the body
+               and a report for each edit number: done / not done (why) / which files.
+            5. Leave a short comment on the issue with a link to the PR (`gh issue comment`).
+            Do not commit anything from SCREENSHOTS DIR and do not touch the ui-pick-assets branch.
+          claude_args: >-
+            --add-dir ${{ runner.temp }}/ui-pick-assets
+            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(git:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh pr create:*)"

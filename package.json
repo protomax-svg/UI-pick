@@ -1,0 +1,16 @@
+{
+  "name": "ui-pick",
+  "version": "0.2.0",
+  "description": "Mark UI elements in the browser, pick UX patterns and send the edits to Claude Code or Codex",
+  "bin": {
+    "ui-pick": "bridge/bridge.js"
+  },
+  "scripts": {
+    "start": "node bridge/bridge.js",
+    "mcp": "node bridge/bridge.js mcp"
+  },
+  "repository": "github:protomax-svg/UI-pick",
+  "engines": {
+    "node": ">=18"
+  }
+}
